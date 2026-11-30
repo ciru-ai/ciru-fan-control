@@ -7,7 +7,6 @@ set -euo pipefail
     exit 1
 }
 case "$(sysctl -n machdep.cpu.brand_string)" in *M5*) exit 1 ;; esac
-dmg=${1:?Pass the built disk image}
 work=$(mktemp -d)
 label=ai.ciru.fancontrol.helper
 app="/Applications/Ciru Fan Control.app"
@@ -18,6 +17,11 @@ if sudo launchctl print "system/$label" >/dev/null 2>&1; then exit 1; fi
 mkdir "$work/mount"
 installed=0
 cleanup() {
+    if [[ -n "${fingerprint:-}" ]]; then
+        sudo security remove-trusted-cert -d "$work/fixture.pem" >/dev/null 2>&1 || true
+        sudo security delete-certificate -Z "$fingerprint" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${keychain:-}" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
     if [[ $installed == 1 ]]; then
         sudo launchctl bootout "system/$label" 2>/dev/null || true
         sudo rm -f "$system_plist"
@@ -27,7 +31,24 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
-hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
+# Managed IPC requires a certificate. This test identity is trusted only for
+# code signing on this disposable runner. Product builds do not change trust.
+chmod 700 "$work"
+keychain="$work/fixture.keychain-db"
+pass=$(/usr/bin/openssl rand -hex 24)
+security create-keychain -p "$pass" "$keychain"
+security unlock-keychain -p "$pass" "$keychain"
+/usr/bin/openssl req -new -x509 -newkey rsa:3072 -sha256 -days 1 -nodes \
+    -keyout "$work/fixture.key" -out "$work/fixture.pem" -config Tests/PackagedXPC/fixture.cnf >/dev/null 2>&1
+/usr/bin/openssl pkcs12 -export -out "$work/fixture.p12" -inkey "$work/fixture.key" -in "$work/fixture.pem" -passout "pass:$pass"
+security import "$work/fixture.p12" -f pkcs12 -k "$keychain" -P "$pass" -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple: -k "$pass" "$keychain" >/dev/null
+fingerprint=$(/usr/bin/openssl x509 -in "$work/fixture.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
+sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$work/fixture.pem"
+security find-identity -v -p codesigning "$keychain" | grep -q "$fingerprint"
+SIGN_IDENTITY="$fingerprint" SIGN_KEYCHAIN="$keychain" Scripts/build-dmg.sh --local
+dmg=(dist/*.dmg)
+hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/mount" "${dmg[0]}"
 sudo ditto "$work/mount/Ciru Fan Control.app" "$app"
 installed=1
 cli="$app/Contents/MacOS/ciru-fan-ctrl"

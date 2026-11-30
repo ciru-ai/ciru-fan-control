@@ -1,5 +1,4 @@
 import Darwin
-import FanWire
 import Foundation
 import Security
 
@@ -46,11 +45,11 @@ final class WatchdogExecutable {
     }
 
     static func verify(_ url: URL) throws {
-        let signer = try PeerTrust.requirement(for: ["ai.ciru.fancontrol.cli"])
+        let identifier = #"identifier "ai.ciru.fancontrol.cli""#
         var expected: SecRequirement?
         var copy: SecStaticCode?
         let strict = SecCSFlags(rawValue: kSecCSStrictValidate)
-        guard SecRequirementCreateWithString(signer as CFString, [], &expected) == errSecSuccess,
+        guard SecRequirementCreateWithString(identifier as CFString, [], &expected) == errSecSuccess,
               let expected,
               SecStaticCodeCreateWithPath(url as CFURL, [], &copy) == errSecSuccess, let copy,
               SecStaticCodeCheckValidity(copy, strict, expected) == errSecSuccess else {
@@ -61,7 +60,7 @@ final class WatchdogExecutable {
               let hash = (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data,
               !hash.isEmpty else { throw ServiceError("Cannot identify the recovery executable.") }
         let hex = hash.map { String(format: "%02x", $0) }.joined()
-        let match = "cdhash H\"\(hex)\""
+        let match = "\(identifier) and cdhash H\"\(hex)\""
         var digest: SecRequirement?
         var running: SecCode?
         guard SecRequirementCreateWithString(match as CFString, [], &digest) == errSecSuccess, let digest,

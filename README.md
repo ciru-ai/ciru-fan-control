@@ -14,7 +14,7 @@ A native macOS menu-bar app and CLI for the **Apple M5 Mac Studio**. Both blower
 
 **Compatibility.** The app targets arm64 and macOS 14 or later. Manual control requires either an M5 Ultra Studio reporting `Mac17,15`, or an M5 Max with a Mac Studio product name. Both blowers, overlapping RPM limits, valid feedback, and the required sensor groups must be present. The Ultra has been checked on hardware. M5 Max support has been exercised with fixtures. Other M5 models display the hardware notice. An installed legacy `ai.ciru.fan-ctrl` daemon retains control and the app can still display telemetry.
 
-**Upgrade or remove.** Use the **⋯ → Remove Helper…** command before replacing or trashing the app. The app asks the running helper to release control before unregistering it. Quit the app, then replace it or move it to the Trash. An independently built preview uses its own signing certificate, so remove the old helper using the old app before installing a different build.
+**Upgrade or remove.** Use the **⋯ → Remove Helper…** command before replacing or trashing the app. The app asks the running helper to release control before unregistering it. Quit the app, then replace it or move it to the Trash. Use the app that originally installed the helper when switching signing identities. A read-only preview with no installed helper can be removed by quitting it and moving it to the Trash.
 
 ## Profiles
 
@@ -70,7 +70,7 @@ Scripts/build-dmg.sh --local
 Scripts/verify-dmg.sh dist/*.dmg
 ```
 
-The local build creates a temporary signing keychain, signs the app and bundled CLI together, and removes the keychain. To use your own code-signing certificate, set `SIGN_IDENTITY` before building. The UI and CLI connect through separate system Mach services. Each side verifies the signing certificate and identifier of its peer.
+A local preview uses ad-hoc signatures and requires no signing credentials. To sign with an existing code-signing certificate, set `SIGN_IDENTITY` before building. The standalone controller verifies its recovery executable against its own running code signature. The managed UI and CLI connect through separate system Mach services and verify the signing certificate and identifier of their peers.
 
 For a public Developer ID build, configure a **Developer ID Application** identity and a `notarytool` keychain profile on the signing Mac.
 

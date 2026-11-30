@@ -11,9 +11,7 @@ esac
 
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Packaging/Info.plist)
 work=$(mktemp -d "${TMPDIR:-/tmp}/ciru-fan-build.XXXXXXXX")
-keychain=""
 cleanup() {
-    if [[ -n "$keychain" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -38,22 +36,10 @@ if [[ "$mode" == --release ]]; then
     opts=(--options runtime --timestamp)
     suffix=""
     /usr/libexec/PlistBuddy -c "Set CiruDistributionChannel release" "$app/Contents/Info.plist"
-elif [[ -z "${SIGN_IDENTITY:-}" ]]; then
-    # A unique disposable signer lets a local build authenticate its own XPC peers.
-    # Trust stores and keychain search lists are never modified.
-    umask 077
-    pass=$(/usr/bin/openssl rand -hex 24)
-    keychain="$work/build.keychain-db"
-    security create-keychain -p "$pass" "$keychain"
-    security unlock-keychain -p "$pass" "$keychain"
-    /usr/bin/openssl req -new -x509 -newkey rsa:3072 -sha256 -days 365 -nodes -keyout "$work/local.key" -out "$work/local.pem" -config Packaging/local-signing.cnf >/dev/null 2>&1
-    /usr/bin/openssl pkcs12 -export -out "$work/local.p12" -inkey "$work/local.key" -in "$work/local.pem" -passout "pass:$pass"
-    security import "$work/local.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign >/dev/null
-    security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" >/dev/null
-    SIGN_IDENTITY=$(/usr/bin/openssl x509 -in "$work/local.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
-    opts+=(--keychain "$keychain")
-    umask 022
+else
+    SIGN_IDENTITY=${SIGN_IDENTITY:--}
 fi
+if [[ -n "${SIGN_KEYCHAIN:-}" ]]; then opts+=(--keychain "$SIGN_KEYCHAIN"); fi
 codesign --force --sign "$SIGN_IDENTITY" "${opts[@]}" --identifier ai.ciru.fancontrol.cli "$app/Contents/MacOS/ciru-fan-ctrl"
 codesign --force --sign "$SIGN_IDENTITY" "${opts[@]}" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"

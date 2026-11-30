@@ -11,4 +11,4 @@ jobs:
       - run: swift test
       - run: Scripts/build-dmg.sh --local
       - run: Scripts/verify-dmg.sh dist/*.dmg
-      - run: Scripts/test-packaged-xpc.sh dist/*.dmg
+      - run: Scripts/test-packaged-xpc.sh

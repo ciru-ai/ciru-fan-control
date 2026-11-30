@@ -3,7 +3,7 @@ distinguished_name=dn
 prompt=no
 x509_extensions=usage
 [dn]
-CN=Ciru Fan Control local build
+CN=Ciru disposable CI fixture
 [usage]
 basicConstraints=critical,CA:false
 keyUsage=critical,digitalSignature
