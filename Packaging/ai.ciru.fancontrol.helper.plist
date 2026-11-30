@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>ai.ciru.fancontrol.helper</string>
+  <key>BundleProgram</key><string>Contents/MacOS/ciru-fan-ctrl</string>
+  <key>ProgramArguments</key><array><string>ciru-fan-ctrl</string><string>--service</string></array>
+  <key>MachServices</key><dict>
+    <key>ai.ciru.fancontrol.helper</key><true/>
+    <key>ai.ciru.fancontrol.helper.cli</key><true/>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>AbandonProcessGroup</key><true/>
+  <key>AssociatedBundleIdentifiers</key><array><string>ai.ciru.fancontrol</string></array>
+</dict></plist>

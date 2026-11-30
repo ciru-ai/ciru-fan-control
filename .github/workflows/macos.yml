@@ -1,0 +1,14 @@
+name: Verify macOS app
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test-and-package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: Scripts/build-dmg.sh --local
+      - run: Scripts/verify-dmg.sh dist/*.dmg
+      - run: Scripts/test-packaged-xpc.sh dist/*.dmg
