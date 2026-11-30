@@ -31,6 +31,7 @@ cleanup() {
     rm -rf "$work"
 }
 trap cleanup EXIT
+trap 'echo "Packaged XPC check failed at line $LINENO" >&2; if [[ -f "$work/helper.stderr" ]]; then tail -20 "$work/helper.stderr" >&2; fi' ERR
 # Managed IPC requires a certificate. This test identity is trusted only for
 # code signing on this disposable runner. Product builds do not change trust.
 chmod 700 "$work"
@@ -57,6 +58,7 @@ cp "$app/Contents/Library/LaunchDaemons/$label.plist" "$plist"
 # would during registration. Actual SMAppService approval is a GUI hardware test.
 /usr/libexec/PlistBuddy -c 'Delete BundleProgram' "$plist"
 /usr/libexec/PlistBuddy -c "Add Program string $cli" "$plist"
+/usr/libexec/PlistBuddy -c "Add StandardErrorPath string $work/helper.stderr" "$plist"
 sudo install -o root -g wheel -m 644 "$plist" "$system_plist"
 sudo launchctl bootstrap system "$system_plist"
 output=$("$cli" --status)

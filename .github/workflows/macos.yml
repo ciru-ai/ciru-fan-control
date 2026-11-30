@@ -7,7 +7,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: swift test
       - run: Scripts/build-dmg.sh --local
       - run: Scripts/verify-dmg.sh dist/*.dmg

@@ -21,7 +21,7 @@ codesign --verify -R='identifier "ai.ciru.fancontrol.cli"' "$cli"
 test "$(readlink "$work/mount/Applications")" = /Applications
 test "$(/usr/libexec/PlistBuddy -c 'Print BundleProgram' "$plist")" = Contents/MacOS/ciru-fan-ctrl
 for executable in "$app/Contents/MacOS/CiruFanControl" "$cli"; do
-    lipo -verify_arch arm64 "$executable"
+    lipo "$executable" -verify_arch arm64
 done
 "$cli" --help
 "$cli" --status
