@@ -17,11 +17,6 @@ if sudo launchctl print "system/$label" >/dev/null 2>&1; then exit 1; fi
 mkdir "$work/mount"
 installed=0
 cleanup() {
-    if [[ -n "${fingerprint:-}" ]]; then
-        sudo security remove-trusted-cert -d "$work/fixture.pem" >/dev/null 2>&1 || true
-        sudo security delete-certificate -Z "$fingerprint" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
-    fi
-    if [[ -n "${keychain:-}" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
     if [[ $installed == 1 ]]; then
         sudo launchctl bootout "system/$label" 2>/dev/null || true
         sudo rm -f "$system_plist"
@@ -32,25 +27,32 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'echo "Packaged XPC check failed at line $LINENO" >&2; if [[ -f "$work/helper.stderr" ]]; then tail -20 "$work/helper.stderr" >&2; fi' ERR
-# Managed IPC requires a certificate. This test identity is trusted only for
-# code signing on this disposable runner. Product builds do not change trust.
-chmod 700 "$work"
-keychain="$work/fixture.keychain-db"
-pass=$(/usr/bin/openssl rand -hex 24)
-security create-keychain -p "$pass" "$keychain"
-security unlock-keychain -p "$pass" "$keychain"
+# A disposable signer exercises authenticated peers without installing a trust
+# anchor or requiring a human keychain unlock on the CI runner.
+umask 077
 /usr/bin/openssl req -new -x509 -newkey rsa:3072 -sha256 -days 1 -nodes \
     -keyout "$work/fixture.key" -out "$work/fixture.pem" -config Tests/PackagedXPC/fixture.cnf >/dev/null 2>&1
-/usr/bin/openssl pkcs12 -export -out "$work/fixture.p12" -inkey "$work/fixture.key" -in "$work/fixture.pem" -passout "pass:$pass"
-security import "$work/fixture.p12" -f pkcs12 -k "$keychain" -P "$pass" -T /usr/bin/codesign
-security set-key-partition-list -S apple-tool:,apple: -k "$pass" "$keychain" >/dev/null
-fingerprint=$(/usr/bin/openssl x509 -in "$work/fixture.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
-sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$work/fixture.pem"
-security find-identity -v -p codesigning "$keychain" | grep -q "$fingerprint"
-SIGN_IDENTITY="$fingerprint" SIGN_KEYCHAIN="$keychain" Scripts/build-dmg.sh --local
+/usr/bin/openssl pkcs8 -topk8 -nocrypt -in "$work/fixture.key" -out "$work/private.pem"
+umask 022
+package=apple-codesign-0.29.0-aarch64-apple-darwin
+curl --fail --silent --show-error --location --retry 3 \
+    "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$package.tar.gz" \
+    -o "$work/signer.tar.gz"
+echo "d1a532150adaf90048260d76359261aa716abafc45c53c5dc18845029184334a  $work/signer.tar.gz" | shasum -a 256 -c -
+tar -xzf "$work/signer.tar.gz" -C "$work" "$package/rcodesign"
+signer="$work/$package/rcodesign"
+identity=(--pem-source "$work/private.pem" --pem-source "$work/fixture.pem" --timestamp-url none)
 dmg=(dist/*.dmg)
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/mount" "${dmg[0]}"
-sudo ditto "$work/mount/Ciru Fan Control.app" "$app"
+stage="$work/signed/Ciru Fan Control.app"
+mkdir -p "$work/signed"
+ditto "$work/mount/Ciru Fan Control.app" "$stage"
+"$signer" sign "${identity[@]}" --code-signature-flags runtime \
+    --code-signature-flags Contents/MacOS/ciru-fan-ctrl:runtime \
+    --binary-identifier Contents/MacOS/ciru-fan-ctrl:ai.ciru.fancontrol.cli "$stage"
+codesign --verify --deep --strict "$stage"
+codesign --verify -R='identifier "ai.ciru.fancontrol.cli"' "$stage/Contents/MacOS/ciru-fan-ctrl"
+sudo ditto "$stage" "$app"
 installed=1
 cli="$app/Contents/MacOS/ciru-fan-ctrl"
 cp "$app/Contents/Library/LaunchDaemons/$label.plist" "$plist"
